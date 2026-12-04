@@ -20,7 +20,14 @@ python cg_memo.py <TOKEN_MINT_ADDRESS> --md memo.md
 
 No key? It still runs on CoinGecko's public GeckoTerminal API, with fewer fields and no top-holder list.
 
-Sample output: [sample_memo_bonk.md](sample_memo_bonk.md)
+Sample output: [Bonk](sample_memo_bonk.md) (18/100, lower risk) and [EVILcoin](sample_memo_evilcoin.md), a token launched the same afternoon (45/100, caution).
+
+### Screenshots
+
+![CoinGecko endpoints](screenshots/coingecko-endpoints.png)
+![Bonk memo](screenshots/memo-bonk.png)
+![EVILcoin memo](screenshots/memo-evilcoin.png)
+![Side by side](screenshots/side-by-side.png)
 
 ### How CoinGecko API is used
 
@@ -28,21 +35,20 @@ CoinGecko is the core data source for the memo (Onchain DEX API, `pro-api.coinge
 
 | Endpoint | Used for |
 |---|---|
-| `/networks/solana/tokens/{mint}` | Price, FDV, 24h volume, total liquidity |
+| `/networks/solana/tokens/{mint}?include=top_pools` | Price, FDV, 24h volume, total liquidity, plus the deepest pool: pool age, 1h/24h change, buys vs sells, unique buyers/sellers |
 | `/networks/solana/tokens/{mint}/info` | Holder count, top-10 share, mint and freeze authority, developer holdings, onchain trust score, socials |
 | `/networks/solana/tokens/{mint}/top_holders` | Largest wallets and their % of supply |
-| `/networks/solana/tokens/{mint}/pools` | Deepest pool, pool age, 1h/24h change, buys vs sells, unique buyers/sellers |
 
-New red flags from CoinGecko data: whale concentration, active mint/freeze authority, large developer wallet, possible honeypot, FDV far above liquidity, heavy sell pressure, sharp 1h price drop, low onchain trust score, no socials.
+New red flags from CoinGecko data: whale concentration, active mint/freeze authority, large developer wallet, possible honeypot, FDV far above liquidity, heavy sell pressure, sharp 1h price drop, low onchain trust score, no socials, and missing liquidity or holder data (unknown is treated as unverified, never as safe).
 
 ### How Solana is used
 
-Rug Radar only analyses Solana SPL tokens: it takes a Solana mint address, reads Solana DEX pools (Raydium, Orca, Meteora, pump.fun) through CoinGecko's `solana` network, and checks Solana-specific controls such as mint and freeze authority. RugCheck (Solana) supplies the new-launch feed and the original score.
+Rug Radar only analyses Solana SPL tokens: it takes a Solana mint address, reads Solana DEX pools (such as Raydium, Orca, Meteora and pump.fun) through CoinGecko's `solana` network, and checks Solana-specific controls such as mint and freeze authority. RugCheck (Solana) supplies the new-launch feed and the original score.
 
 ### What was built from 1 Dec 2026
 
 - `cg_memo.py`: CoinGecko data gathering, new CoinGecko-based risk flags, sourced memo writer, merge with the original score
-- `.env.example`, sample memo, this section
+- `.env.example`, sample memos, screenshots, this section
 
 ## What it checks
 

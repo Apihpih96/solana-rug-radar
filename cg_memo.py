@@ -33,22 +33,28 @@ CG_COIN = "https://www.coingecko.com/en/coins/{}"
 ATTRIBUTION = "Data by CoinGecko API (https://www.coingecko.com/en/api)"
 
 
+FAILED = set()  # endpoints that errored (as opposed to "no data yet")
+
+
 def cg(path, params=None):
     """GET a CoinGecko onchain endpoint. Returns (json or None, public source url)."""
     url = f"{BASE}/networks/{NETWORK}{path}"
-    for attempt in range(3):
+    err = None
+    for attempt in range(4):
         try:
             r = requests.get(url, headers=HEADERS, params=params, timeout=20)
-            if r.status_code == 429:
-                time.sleep(2 + attempt * 3)
+            if r.status_code == 429:  # rate limited: back off and retry
+                err = "rate limited (429)"
+                time.sleep(3 * (attempt + 1))
                 continue
             if r.status_code == 404:
                 return None, url
             r.raise_for_status()
             return r.json(), url
         except Exception as e:
-            if attempt == 2:
-                print(f"  ! CoinGecko request failed ({path}): {e}", file=sys.stderr)
+            err = e
+    print(f"  ! CoinGecko request failed ({path}): {err}", file=sys.stderr)
+    FAILED.add(path)
     return None, url
 
 
@@ -104,6 +110,12 @@ def gather(mint):
                 buys24=tx.get("buys"), sells24=tx.get("sells"),
                 buyers24=tx.get("buyers"), sellers24=tx.get("sellers"),
             )
+            # the token-level reserve can lag a new pool; never report less
+            # liquidity than the deepest pool actually holds
+            if facts["top_pool_liq"] is not None and (
+                    facts.get("liquidity") is None
+                    or facts["top_pool_liq"] > facts["liquidity"]):
+                facts["liquidity"] = facts["top_pool_liq"]
 
     info, src = cg(f"/tokens/{mint}/info")
     if info and info.get("data"):
@@ -158,6 +170,17 @@ def cg_flags(fx):
     dev = fx.get("dev_pct")
     if dev is not None and dev > 5:
         out.append((10, f"Developer wallet still holds {dev:.1f}%", "info"))
+    missing = [k for k in ("liquidity", "holders") if fx.get(k) is None]
+    if missing:
+        # unknown is not safe: brand-new tokens often have no data yet
+        why = ("CoinGecko request failed, could not verify" if FAILED
+               else "data yet, too new to verify")
+        what = " or ".join("liquidity" if m == "liquidity" else "holder"
+                           for m in missing)
+        text = (f"No {what} data: {why}" if FAILED
+                else f"CoinGecko has no {what} {why}")
+        out.append((15 * len(missing), text,
+                    "info" if "holders" in missing else "market"))
     liq = fx.get("liquidity")
     if liq is not None:
         if liq < 10_000:
@@ -202,7 +225,7 @@ def write_memo(fx, flags, base=None):
     if fx.get("top_pool"):
         pool_url = GT_PAGE.format(fx["top_pool_addr"])
         L.append(f"- Deepest pool [{fx['top_pool']}]({pool_url}) "
-                 f"{usd(fx.get('top_pool_liq'))}, created {fx.get('pool_created')}")
+                 f"{usd(fx.get('top_pool_liq'))}, created {(fx.get('pool_created') or 'n/a').replace('T', ' ')[:16]} UTC")
         L.append(f"- 1h {fx.get('chg1h')}%, 24h {fx.get('chg24')}%; 24h trades "
                  f"{fx.get('buys24')} buys / {fx.get('sells24')} sells "
                  f"({fx.get('buyers24')} buyers, {fx.get('sellers24')} sellers){link('market')}")
@@ -220,6 +243,9 @@ def write_memo(fx, flags, base=None):
         L.append(f"- CoinGecko onchain trust score {fx['gt_score']:.0f}/100"
                  f"{' (verified)' if fx.get('gt_verified') else ''}{link('info')}")
     L += ["", "## Red flags"]
+    if base is not None:
+        L.append(f"- Original Rug Radar scan (RugCheck + DexScreener): {base}/100"
+                 + (" - final score keeps the higher of the two" if base > sum(p for p, _, _ in flags) else ""))
     if flags:
         for p, t, k in sorted(flags, reverse=True):
             L.append(f"- +{p} {t}{link(k)}")
@@ -243,6 +269,10 @@ def main():
         print(__doc__)
         sys.exit(1)
     mint = sys.argv[1].strip()
+    b58 = set("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+    if not (32 <= len(mint) <= 44 and set(mint) <= b58):
+        print(f"Not a valid Solana mint address: {mint}", file=sys.stderr)
+        sys.exit(2)
     base = None
     try:
         from rug_radar import score_token
