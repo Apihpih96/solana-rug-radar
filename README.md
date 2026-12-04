@@ -10,6 +10,8 @@ Built in public for the **Trends Build in Public Hackathon**.
 
 Built for the **Superteam x CoinGecko "Long Tail" hackathon, AI Agents track**. This is a new, separate module (`cg_memo.py`); the original scanner is unchanged.
 
+**Demo video (1:53):** https://youtu.be/5bwiOVjx4Kg
+
 For any Solana token mint, the agent pulls CoinGecko onchain data and writes a plain-English **due-diligence memo** where every figure links to the CoinGecko endpoint it came from. It then merges that with the original Rug Radar score, and never reports a softer score than the original scan.
 
 ```bash
